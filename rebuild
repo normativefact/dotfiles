@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+repo_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+
+case "${1:-}" in
+  system)
+    command=(nixos-rebuild)
+    output=nixos
+    if [[ ! -f "$repo_dir/nixos/hardware-configuration.nix" ]]; then
+      echo "Missing nixos/hardware-configuration.nix. Supply the hardware configuration for this machine." >&2
+      exit 1
+    fi
+    ;;
+  home)
+    command=(home-manager)
+    output=normativefact
+    ;;
+  *)
+    echo "Usage: $0 {system|home} [action] [extra arguments...]" >&2
+    exit 2
+    ;;
+esac
+
+shift
+action=${1:-switch}
+if (($#)); then shift; fi
+
+# Copy tracked sources and the local modules that Nix explicitly imports.
+# Keep secrets in external runtime files because these sources enter the Nix store.
+source_dir=$(mktemp -d)
+trap 'rm -rf -- "$source_dir"' EXIT
+cd -- "$repo_dir"
+git ls-files --cached -z | while IFS= read -r -d '' path; do
+  if [[ -e "$path" || -L "$path" ]]; then
+    cp -P --parents -- "$path" "$source_dir"
+  fi
+done
+
+local_modules=(home-manager/local.nix)
+if [[ "$output" == nixos ]]; then
+  local_modules=(nixos/hardware-configuration.nix nixos/local.nix)
+fi
+for path in "${local_modules[@]}"; do
+  if [[ -f "$path" ]]; then
+    cp -L --parents -- "$path" "$source_dir"
+  fi
+done
+
+"${command[@]}" "$action" --flake "path:$source_dir#$output" --no-write-lock-file "$@"
