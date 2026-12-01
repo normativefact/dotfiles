@@ -32,6 +32,7 @@
   services.xserver.xkb.layout = "us";
   services.xserver.xkb.options = "eurosign:e,caps:escape";
   services.printing.enable = true;
+  services.speechd.enable = true;
   services.pipewire = {
     enable = true;
     pulse.enable = true;
@@ -111,7 +112,10 @@ pup
       psmisc
 
       # Obsidian 1.15.1's request handler crashes on Electron 45.
-      (obsidian.override { electron = electron_43; })
+      (obsidian.override {
+        electron = electron_43;
+        commandLineArgs = "--enable-speech-dispatcher";
+      })
       poppler
       # zotero
       ripgrep
